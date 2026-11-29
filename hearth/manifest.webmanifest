@@ -1,0 +1,15 @@
+{
+  "name": "Hearth",
+  "short_name": "Hearth",
+  "description": "Keep your standing night with the people you love.",
+  "start_url": "/hearth/",
+  "scope": "/hearth/",
+  "display": "standalone",
+  "background_color": "#fff7f2",
+  "theme_color": "#e2492c",
+  "icons": [
+    { "src": "/hearth/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/hearth/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/hearth/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
