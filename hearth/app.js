@@ -1,5 +1,5 @@
-// Hearth web app. Plain JavaScript, no build step.
-// Where the Hearth server lives. Set in index.html; empty means the same website.
+// Solar Pickle web app. Plain JavaScript, no build step.
+// Where the Solar Pickle server lives. Set in index.html; empty means the same website.
 const API = (window.HEARTH_API || '').replace(/\/$/, '') + '/hearth/api';
 const SLOTS = [
   ['mon_eve', 'Mon', 'evening'], ['tue_eve', 'Tue', 'evening'], ['wed_eve', 'Wed', 'evening'], ['thu_eve', 'Thu', 'evening'],
@@ -25,7 +25,7 @@ const todayIso = () => { const d = new Date(); return new Date(d.getTime() - d.g
 const dayParts = iso => { const d = new Date(iso + 'T12:00:00'); return { day: d.toLocaleDateString(undefined, { weekday: 'long' }), date: d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) }; };
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + 'd ago'; };
 const ICON = {
-  hangout: '<path d="M12 3c3 4 5 6.5 4.5 9.5-.6 3.5-8.4 3.5-9 0C7 9.5 9 7 12 3z"/><path d="M6 20h12"/>',
+  hangout: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
   circle: '<circle cx="9" cy="9" r="3"/><circle cx="17" cy="10" r="2.5"/><path d="M3 19c.5-3 3-5 6-5s5.5 2 6 5"/><path d="M15 15c2.5 0 4.5 1.5 5 4"/>',
   spots: '<path d="M12 21s-6-5.5-6-10a6 6 0 1 1 12 0c0 4.5-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/>',
   you: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.7-4 3.5-6 7-6s6.3 2 7 6"/>',
@@ -92,38 +92,45 @@ async function personCheck(boxId) {
   const wid = window.turnstile.render(box, { sitekey: turnstile, theme: 'light' });
   return () => { const t = window.turnstile.getResponse(wid); window.turnstile.reset(wid); return t; };
 }
-const privacyLink = '<p class="small"><a href="/hearth/privacy.html">How Hearth handles your info</a></p>';
+const privacyLink = '<p class="small"><a href="/hearth/privacy.html">How Solar Pickle handles your info</a></p>';
 
-// ---------- The campfire: everyone in the circle around one fire ----------
-function campfire(people, { small = false } = {}) {
+// ---------- The solar system: the circle's sun in the middle, each person a planet ----------
+// A planet lights up when that person is coming; the sun shines brighter the more people are in.
+const PLANET_COLORS = ['#2a9d8f', '#7b61ff', '#3e7cb1', '#6a994e', '#d1495b', '#e9a03b', '#9e4770', '#457b9d', '#5fa8d3', '#8cb369', '#c77dff', '#f08a5d'];
+function solarSystem(people, { small = false } = {}) {
   const shown = people.slice(0, 12), extra = people.length - shown.length;
   const W = 360, H = small ? 230 : 300, cx = W / 2, cy = H / 2 + (small ? 0 : 4), rx = 140, ry = small ? 78 : 104, r = small ? 20 : 24;
   const lit = people.filter(p => p.state === 'in').length;
-  const glow = people.length ? 0.2 + 0.8 * lit / people.length : 0.2;
-  const seats = shown.map((p, i) => {
+  const share = people.length ? lit / people.length : 0;
+  const sunR = (small ? 24 : 30) + share * (small ? 6 : 8);
+  const planets = shown.map((p, i) => {
     const a = -Math.PI / 2 + i * 2 * Math.PI / Math.max(shown.length, 1);
     const x = cx + rx * Math.cos(a), y = cy + ry * Math.sin(a);
     const below = Math.sin(a) > -0.35;
-    const cls = p.state === 'in' ? 'seat in' : p.state === 'out' ? 'seat out' : 'seat';
+    const color = PLANET_COLORS[i % PLANET_COLORS.length];
+    const cls = p.state === 'in' ? 'planet in' : p.state === 'out' ? 'planet out' : 'planet';
     const name = esc(String(p.name).length > 10 ? String(p.name).slice(0, 9) + '…' : p.name);
-    return `<g class="${cls}"><circle cx="${x}" cy="${y}" r="${r}"/><text x="${x}" y="${y + 5}" text-anchor="middle" class="ini">${initials(p.name)}</text>
+    return `<g class="${cls}" style="--pc:${color}"><circle cx="${x}" cy="${y}" r="${r}"/>${p.me ? `<ellipse class="rings" cx="${x}" cy="${y}" rx="${r + 9}" ry="${r * 0.38}" transform="rotate(-18 ${x} ${y})"/>` : ''}
+      <text x="${x}" y="${y + 5}" text-anchor="middle" class="ini">${initials(p.name)}</text>
       <text x="${x}" y="${below ? y + r + 15 : y - r - 7}" text-anchor="middle" class="nm">${p.me ? 'You' : name}</text></g>`;
   }).join('');
-  const s = small ? 0.75 : 1;
-  return `<svg class="fire" viewBox="0 0 ${W} ${H}" role="img" aria-label="${lit} of ${people.length} around the fire">
-    <defs><radialGradient id="glow"><stop offset="0" stop-color="#ffb35c" stop-opacity="${glow.toFixed(2)}"/><stop offset="1" stop-color="#ffb35c" stop-opacity="0"/></radialGradient></defs>
-    <ellipse cx="${cx}" cy="${cy}" rx="${rx * 0.75}" ry="${ry * 0.85}" fill="url(#glow)"/>
-    <ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" class="ring"/>
-    <g transform="translate(${cx} ${cy}) scale(${s})">
-      <ellipse cx="0" cy="30" rx="44" ry="9" class="ground"/>
-      <rect x="-36" y="20" width="72" height="11" rx="5.5" fill="#7a4a32" transform="rotate(12)"/>
-      <rect x="-36" y="20" width="72" height="11" rx="5.5" fill="#5e3826" transform="rotate(-12)"/>
-      <g class="flame" style="opacity:${(0.45 + 0.55 * (people.length ? lit / people.length : 0)).toFixed(2)}">
-        <path d="M0 -44 C17 -21 28 -6 25 11 C21 28 -21 28 -25 11 C-28 -6 -13 -13 0 -44Z" fill="#e2492c"/>
-        <path d="M0 -16 C9 -4 15 5 12 15 C9 24 -9 24 -12 15 C-15 5 -6 0 0 -16Z" fill="#ff9b3d"/>
-      </g>
+  const rays = [...Array(12)].map((_, i) => {
+    const a = i * Math.PI / 6, r1 = sunR + 5, r2 = sunR + 11 + share * 6;
+    return `<line x1="${(Math.cos(a) * r1).toFixed(1)}" y1="${(Math.sin(a) * r1).toFixed(1)}" x2="${(Math.cos(a) * r2).toFixed(1)}" y2="${(Math.sin(a) * r2).toFixed(1)}"/>`;
+  }).join('');
+  const stars = [[28, 22], [330, 30], [52, H - 30], [318, H - 22], [180, 12], [12, H / 2], [348, H / 2 + 20], [96, 40], [262, H - 14]]
+    .map(([x, y], i) => `<circle class="star" cx="${x}" cy="${y}" r="${i % 3 ? 1.4 : 2}"/>`).join('');
+  return `<svg class="solar" viewBox="0 0 ${W} ${H}" role="img" aria-label="${lit} of ${people.length} coming, shown as planets around the sun">
+    <defs><radialGradient id="sunglow"><stop offset="0" stop-color="#ffc94d" stop-opacity="${(0.25 + 0.6 * share).toFixed(2)}"/><stop offset="1" stop-color="#ffc94d" stop-opacity="0"/></radialGradient>
+      <radialGradient id="sunfill" cx=".4" cy=".38"><stop offset="0" stop-color="#ffe58a"/><stop offset=".6" stop-color="#ffb627"/><stop offset="1" stop-color="#f0782b"/></radialGradient></defs>
+    ${stars}
+    <ellipse cx="${cx}" cy="${cy}" rx="${rx * 0.72}" ry="${ry * 0.8}" fill="url(#sunglow)"/>
+    <ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" class="orbit"/>
+    <g class="sun" transform="translate(${cx} ${cy})" style="opacity:${(0.6 + 0.4 * share).toFixed(2)}">
+      <g class="rays">${rays}</g>
+      <circle r="${sunR.toFixed(1)}" fill="url(#sunfill)"/>
     </g>
-    ${seats}
+    ${planets}
     ${extra > 0 ? `<text x="${cx}" y="${H - 4}" text-anchor="middle" class="nm">+${extra} more</text>` : ''}
   </svg>`;
 }
@@ -165,8 +172,8 @@ async function home() {
   if (!mine.length) {
     app.innerHTML = `
     <section class="hero"><h1>Keep your standing night with the people you love.</h1>
-    <p class="muted">Start a circle, send the link to your friends, and Hearth plans the next hangout so nobody is stuck organizing.</p></section>
-    ${campfire([{ name: 'You' }, { name: 'Sam' }, { name: 'Priya' }, { name: 'Jo' }, { name: 'Marcus' }], { small: true })}
+    <p class="muted">Start a circle, send the link to your friends, and Solar Pickle plans the next hangout so nobody is stuck organizing.</p></section>
+    ${solarSystem([{ name: 'You', state: 'in' }, { name: 'Sam', state: 'in' }, { name: 'Priya', state: 'in' }, { name: 'Jo' }, { name: 'Marcus', state: 'in' }], { small: true })}
     <a class="btn wide" href="#/new">Start a circle</a>
     <a class="btn ghost wide" href="#/demo">Try a sample circle first</a>
     <p class="small center">Got an invite? Open the link your friend sent you.</p>`;
@@ -225,7 +232,7 @@ async function join(code) {
   try { info = await call('/invites/' + encodeURIComponent(code)); }
   catch (err) { app.innerHTML = `<div class="card"><h2>That link didn't work</h2><p>${esc(err.message)}</p></div>`; return; }
   app.innerHTML = `<section class="hero"><h1>Join ${esc(info.circleName)}</h1>
-  <p class="muted">${info.needsApproval ? 'Everyone in the circle gets a private yes or no first. You will be in once they all say yes.' : "Hearth plans your circle's hangouts so nobody has to organize. Setting up takes about a minute."}</p></section>
+  <p class="muted">${info.needsApproval ? 'Everyone in the circle gets a private yes or no first. You will be in once they all say yes.' : "Solar Pickle plans your circle's hangouts so nobody has to organize. Setting up takes about a minute."}</p></section>
   <form class="card" id="f"><label class="field">Your name<input type="text" id="yn" maxlength="40" autocomplete="given-name" required></label>
   <label class="field">Email, for hangout updates (optional)<input type="email" id="em" maxlength="254" autocomplete="email" placeholder="you@example.com"></label>
   <p class="small">We'll email you when a hangout is planned or booked. Turn it off any time.</p><div id="pc"></div><button>Join</button>${privacyLink}</form>`;
@@ -240,7 +247,7 @@ async function join(code) {
   };
 }
 
-// A ready-made circle with made-up friends, so anyone can see how Hearth works.
+// A ready-made circle with made-up friends, so anyone can see how Solar Pickle works.
 async function tryDemo() {
   const have = Object.entries(store.get()).find(([, c]) => c.demo);
   if (have) {
@@ -321,7 +328,7 @@ function hangoutTab(d) {
   ${d.outings.map(o => `<div class="card outing"><p><b>${o.mine ? "You're" : esc(o.name) + ' is'} heading to ${esc(o.place)} ${esc(o.when)}.</b> ${o.mine ? '' : "Come by if you're around."}</p><p class="small">${esc(ago(o.at))} · disappears at midnight</p></div>`).join('')}`;
   if (!p) {
     return alerts + `<div class="card hot hangout">
-      ${campfire(peopleFor(d), { small: true })}
+      ${solarSystem(peopleFor(d), { small: true })}
       <h2>Get your circle going</h2>
       ${startSteps(d)}
       <button class="teal wide" id="plan">Plan our first hangout</button>
@@ -336,7 +343,7 @@ function hangoutTab(d) {
     <div class="bigday">${esc(day)}</div>
     <p class="when2">${esc(date)} · ${esc(p.time)}</p>
     <p class="place">${esc(p.place.name)} <span class="muted">· ${esc(p.place.kind)}</span></p>
-    ${campfire(peopleFor(d))}
+    ${solarSystem(peopleFor(d))}
     <p class="center small">${going} coming${out.length ? ` · ${esc(out.join(', '))} can't make it` : ''}</p>
     ${meAns === 'in' ? `<div class="row center-row"><b class="ok">You're in.</b><button class="link" id="ansOut">I can't make it anymore</button></div>`
       : meAns === 'out' ? `<div class="row center-row"><span>You can't make this one.</span><button class="link" id="ansIn">Actually, I'm in</button></div>`
@@ -344,7 +351,7 @@ function hangoutTab(d) {
     ${bookLine(p)}
     ${meAns === 'in' ? `<div class="row center-row">${QUICK.map(q => `<button class="ghost sm" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : ''}
     ${latest ? `<div class="updates"><p><time>${esc(ago(latest.at))}</time>${esc(latest.text)}</p>${older.slice(0, 4).map(u => `<p class="old"><time>${esc(ago(u.at))}</time>${esc(u.text)}</p>`).join('')}</div>` : ''}
-    <details><summary>How Hearth picked this</summary><div class="log">${p.log.map(l => `<p>${esc(l)}</p>`).join('')}</div></details>
+    <details><summary>How Solar Pickle picked this</summary><div class="log">${p.log.map(l => `<p>${esc(l)}</p>`).join('')}</div></details>
   </div>
   <button class="ghost wide" id="plan">Plan the next hangout</button>
   <p class="small center">Use this after the hangout, or if plans change.</p>`;
@@ -457,7 +464,7 @@ function youTab(d) {
     <label class="field">Email<input type="email" id="eme" maxlength="254" autocomplete="email" value="${esc(me.email)}" placeholder="you@example.com"></label>
     <label class="chip"><input type="checkbox" id="emon" ${me.email_on ? 'checked' : ''}>Email me about new hangouts, bookings and reminders</label>
     <button class="ghost">Save</button></form>
-  <div class="card"><h3>Use Hearth on another device</h3>
+  <div class="card"><h3>Use Solar Pickle on another device</h3>
     <p class="small">This is your personal link. Keep it private, since anyone with it can act as you.</p>
     <div class="code">${esc(location.origin + location.pathname + '#/c/' + current.circleId + '/k/' + current.token)}</div>
     <button class="ghost" id="copyKey">Copy my personal link</button></div>
@@ -489,7 +496,7 @@ function wire() {
       $('inviteBox').innerHTML = `<div class="code">${esc(link)}</div><p class="small" style="margin-top:6px">${r.needsApproval ? 'Everyone gets a private yes or no before they join. ' : ''}Works for 3 days.</p>`;
       $('invite').textContent = navigator.share ? 'Share the link' : 'Copy the link';
       $('invite').onclick = async () => {
-        if (navigator.share) { try { await navigator.share({ title: 'Join ' + current.data.circle.name + ' on Hearth', url: link }); } catch {} }
+        if (navigator.share) { try { await navigator.share({ title: 'Join ' + current.data.circle.name + ' on Solar Pickle', url: link }); } catch {} }
         else { try { await navigator.clipboard.writeText(link); toast('Link copied.'); } catch { toast('Select the link above and copy it.'); } }
       };
     } catch (err) { toast(err.message); }
@@ -535,10 +542,10 @@ function setup() {
   const steps = [
     () => `<h1>When are you usually free?</h1><p class="muted">Tap the times that often work. Your reasons for the rest stay private.</p>
       <div class="tiles three">${SLOTS.map(([id, d, part]) => tile('av', id, d, part, draft.avail.includes(id))).join('')}</div>`,
-    () => `<h1>What do you like?</h1><p class="muted">Hearth picks places the most people coming will enjoy.</p>
+    () => `<h1>What do you like?</h1><p class="muted">Solar Pickle picks places the most people coming will enjoy.</p>
       <label class="tile all"><input type="checkbox" id="lkAll" ${draft.likes.length === FOOD.length ? 'checked' : ''}><span>I like it all</span></label>
       <div class="tiles">${FOOD.map(([f, c]) => tile('lk', f, esc(f), '', draft.likes.includes(f), `--tile:${c}`)).join('')}</div>`,
-    () => `<h1>A few private questions</h1><p class="muted">Only Hearth uses these, to rule out places that won't work for you. Your circle never sees your answers.</p>
+    () => `<h1>A few private questions</h1><p class="muted">Only Solar Pickle uses these, to rule out places that won't work for you. Your circle never sees your answers.</p>
       <div class="tiles one">
       <label class="tile"><input type="checkbox" id="q21" ${draft.under21 ? 'checked' : ''}><span>I'm under 21, so no bars</span></label>
       <label class="tile"><input type="checkbox" id="qstep" ${draft.step_free ? 'checked' : ''}><span>I need step-free or wheelchair access</span></label>

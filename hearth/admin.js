@@ -1,4 +1,4 @@
-// Emma's private Hearth dashboard. Shows totals only: no names, emails or private answers.
+// Emma's private Solar Pickle dashboard. Shows totals only: no names, emails or private answers.
 const API = (window.HEARTH_API || '').replace(/\/$/, '') + '/hearth/api';
 const app = document.getElementById('app');
 const KEY = 'hearth.adminKey';
@@ -176,7 +176,7 @@ function render() {
   <div class="tiles">
     ${tile('People in circles', num(k.people), `${num(k.withEmail)} get emails`)}
     ${tile('Circles', num(k.circles), `${num(k.activeCircles30)} met in the last 30 days`)}
-    ${tile('Opened Hearth this week', num(k.activePeople7), 'People, last 7 days')}
+    ${tile('Opened Solar Pickle this week', num(k.activePeople7), 'People, last 7 days')}
     ${tile('Hangouts this week', num(k.hangouts7), 'With 2 or more people in')}
     ${tile('Average circle size', num(k.avgCircleSize), `${num(k.places)} places suggested`)}
     ${tile('Sign-up time', s.funnel.medianSetupMinutes == null ? '–' : num(s.funnel.medianSetupMinutes) + ' min', 'Middle time to answer the questions')}
@@ -186,7 +186,7 @@ function render() {
   <div class="dash">
     <div class="card"><h3>New people each week</h3><p class="small">${lastW ? delta(lastW.newPeople, g[g.length - 3]?.newPeople) : ''}</p>${columnChart('c1', g, 'newPeople', 'new people')}</div>
     <div class="card"><h3>Hangouts each week</h3><p class="small">${lastW ? delta(lastW.hangouts, g[g.length - 3]?.hangouts) : ''}</p>${columnChart('c2', g, 'hangouts', 'hangouts')}</div>
-    <div class="card"><h3>People who opened Hearth each week</h3><p class="small">${lastW ? delta(lastW.activePeople, g[g.length - 3]?.activePeople) : ''}</p>${columnChart('c3', g, 'activePeople', 'people')}</div>
+    <div class="card"><h3>People who opened Solar Pickle each week</h3><p class="small">${lastW ? delta(lastW.activePeople, g[g.length - 3]?.activePeople) : ''}</p>${columnChart('c3', g, 'activePeople', 'people')}</div>
     <div class="card"><h3>New circles each week</h3><p class="small">This week so far: ${num(thisW.newCircles)}</p>${columnChart('c4', g, 'newCircles', 'new circles')}</div>
   </div>
 
@@ -216,7 +216,7 @@ function render() {
   ${inv.trackedSince ? `<p class="small">Invite opens are counted from ${shortDate(inv.trackedSince)}.</p>` : ''}
 
   <h2 class="section">Free plan check</h2>
-  <p class="sub">Hearth costs $0 while every bar has room. Past a limit, Cloudflare's paid plan is $5 a month and Resend's is $20.</p>
+  <p class="sub">Solar Pickle costs $0 while every bar has room. Past a limit, Cloudflare's paid plan is $5 a month and Resend's is $20.</p>
   <div class="card">
     ${meter('Server requests today', c.requestsToday, c.requestsPerDay, num)}
     ${meter('Busiest day (last 40 days)', c.busiestDay, c.requestsPerDay, num)}

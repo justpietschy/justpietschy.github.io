@@ -69,17 +69,19 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 .bigday{font:700 clamp(44px,13vw,64px)/1 Outfit,sans-serif;letter-spacing:-.03em}
 .when2{font:600 20px Outfit,sans-serif;color:var(--coral)}
 .place{font-size:19px;font-weight:600}
-.fire{width:100%;height:auto;display:block;margin:4px 0}
-.fire .ring{fill:none;stroke:var(--line);stroke-width:2;stroke-dasharray:3 7}
-.fire .ground{fill:var(--line)}
-.fire .seat circle{fill:var(--card);stroke:var(--coral);stroke-width:2.5}
-.fire .seat .ini{font:600 15px Figtree,sans-serif;fill:var(--ink)}
-.fire .seat.in circle{fill:var(--coral);filter:drop-shadow(0 0 6px rgba(255,155,61,.7))}
-.fire .seat.in .ini{fill:#fff}
-.fire .seat.out{opacity:.4}
-.fire .seat.out circle{stroke:var(--soft);stroke-dasharray:4 4}
-.fire .nm{font:13px Figtree,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--card);stroke-width:4px}
-@media(prefers-reduced-motion:no-preference){.fire .flame{transform-origin:0 20px;animation:flicker 2.6s ease-in-out infinite}@keyframes flicker{0%,100%{transform:scale(1,1)}50%{transform:scale(1.04,.95)}}}
+.solar{width:100%;height:auto;display:block;margin:4px 0}
+.solar .orbit{fill:none;stroke:var(--line);stroke-width:2;stroke-dasharray:2 8;stroke-linecap:round}
+.solar .star{fill:var(--soft);opacity:.35}
+.solar .rays line{stroke:#ffb627;stroke-width:3;stroke-linecap:round}
+.solar .planet circle{fill:var(--card);stroke:var(--pc);stroke-width:2.5}
+.solar .planet .rings{fill:none;stroke:var(--pc);stroke-width:2;opacity:.8}
+.solar .planet .ini{font:600 15px Figtree,sans-serif;fill:var(--ink)}
+.solar .planet.in circle{fill:var(--pc);filter:drop-shadow(0 0 7px rgba(255,182,39,.75))}
+.solar .planet.in .ini{fill:#fff}
+.solar .planet.out{opacity:.4}
+.solar .planet.out circle{stroke:var(--soft);stroke-dasharray:4 4}
+.solar .nm{font:13px Figtree,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--card);stroke-width:4px}
+@media(prefers-reduced-motion:no-preference){.solar .rays{animation:spin 40s linear infinite}.solar .sun circle{animation:pulse 4s ease-in-out infinite}@keyframes spin{to{transform:rotate(360deg)}}@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}}
 .updates{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:10px}
 .updates p{font-size:15px}
 .updates .old{color:var(--soft);font-size:14px}
