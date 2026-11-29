@@ -118,7 +118,7 @@ async function circlePage(circleId) {
   }
   current = { circleId, token, data: null, editing: false };
   await load();
-  poll = setInterval(() => { if (!document.hidden && current && !current.editing) load(true); }, 20000);
+  poll = setInterval(() => { if (!document.hidden && current && !current.editing && !current.inSetup) load(true); }, 20000);
 }
 
 async function load(quiet) {
@@ -143,7 +143,7 @@ function render() {
     app.innerHTML = `<div class="card"><h2>Almost in</h2><p>Everyone in ${esc(d.circle.name)} is getting a private yes or no about adding you. Check back soon.</p></div>`;
     return;
   }
-  if (!me.setup_done || current.editing) return setup();
+  if (!me.setup_done || current.editing) { if (current.inSetup) return; return setup(); }
   const p = d.plan;
   app.innerHTML = `
   <section class="hero"><h1>${esc(d.circle.name)}</h1>
@@ -286,17 +286,20 @@ function wire() {
 // ---------- Setup: free times, tastes, private questions ----------
 function setup() {
   const me = current.data.me;
+  current.inSetup = true;
   let step = 0;
   const draft = { avail: [...me.avail], likes: [...me.likes], under21: me.under21, step_free: me.step_free, gluten_free: me.gluten_free, name: me.name };
   const steps = [
     () => `<h2>When are you usually free?</h2><p class="muted">Pick the times that often work. Your reasons for the rest stay private.</p>
       <div class="chips">${SLOTS.map(([id, l]) => `<label class="chip"><input type="checkbox" name="av" value="${id}" ${draft.avail.includes(id) ? 'checked' : ''}>${esc(l)}</label>`).join('')}</div>`,
     () => `<h2>What do you like?</h2><p class="muted">Hearth picks places that the most people coming will enjoy.</p>
+      <label class="chip" style="align-self:flex-start"><input type="checkbox" id="lkAll" ${draft.likes.length === FOOD.length ? 'checked' : ''}><b>I like it all</b></label>
       <div class="chips">${FOOD.map(f => `<label class="chip"><input type="checkbox" name="lk" value="${esc(f)}" ${draft.likes.includes(f) ? 'checked' : ''}>${esc(f)}</label>`).join('')}</div>`,
     () => `<h2>A few private questions</h2><p class="muted">Only Hearth uses these, to rule out places that won't work for you. Your circle never sees your answers.</p>
       <label class="chip"><input type="checkbox" id="q21" ${draft.under21 ? 'checked' : ''}>I'm under 21, so no bars</label>
       <label class="chip"><input type="checkbox" id="qstep" ${draft.step_free ? 'checked' : ''}>I need step-free or wheelchair access</label>
-      <label class="chip"><input type="checkbox" id="qgf" ${draft.gluten_free ? 'checked' : ''}>I need gluten-free options</label>`,
+      <label class="chip"><input type="checkbox" id="qgf" ${draft.gluten_free ? 'checked' : ''}>I need gluten-free options</label>
+      <label class="chip"><input type="checkbox" id="qnone" ${!draft.under21 && !draft.step_free && !draft.gluten_free ? 'checked' : ''}>None of these</label>`,
   ];
   const keep = () => {
     if (step === 0) draft.avail = [...app.querySelectorAll('[name=av]:checked')].map(x => x.value);
@@ -309,14 +312,26 @@ function setup() {
     <div class="row between" style="margin-top:6px">${step ? '<button class="ghost" id="back">Back</button>' : (current.editing ? '<button class="ghost" id="cancel">Cancel</button>' : '<span></span>')}<button id="next">${step < steps.length - 1 ? 'Next' : 'Done'}</button></div></div>`;
     const back = document.getElementById('back'), cancel = document.getElementById('cancel');
     if (back) back.onclick = () => { keep(); step--; show(); };
-    if (cancel) cancel.onclick = () => { current.editing = false; render(); };
+    if (cancel) cancel.onclick = () => { current.editing = false; current.inSetup = false; render(); };
+    const all = document.getElementById('lkAll');
+    if (all) {
+      const boxes = [...app.querySelectorAll('[name=lk]')];
+      all.onchange = () => boxes.forEach(b => { b.checked = all.checked; });
+      boxes.forEach(b => b.onchange = () => { all.checked = boxes.every(x => x.checked); });
+    }
+    const none = document.getElementById('qnone');
+    if (none) {
+      const qs = ['q21', 'qstep', 'qgf'].map(id => document.getElementById(id));
+      none.onchange = () => { if (none.checked) qs.forEach(q => { q.checked = false; }); };
+      qs.forEach(q => q.onchange = () => { if (q.checked) none.checked = false; else if (qs.every(x => !x.checked)) none.checked = true; });
+    }
     document.getElementById('next').onclick = async () => {
       keep();
       if (step === 0 && !draft.avail.length) return toast('Pick at least one time.');
       if (step < steps.length - 1) { step++; return show(); }
       try {
         await call('/me', { method: 'PUT', body: draft, token: current.token });
-        current.editing = false; toast('All set. Your agent knows what works for you.'); await load();
+        current.editing = false; current.inSetup = false; toast('All set. Your agent knows what works for you.'); await load();
       } catch (err) { toast(err.message); }
     };
   };
