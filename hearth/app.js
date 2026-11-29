@@ -284,11 +284,21 @@ function wire() {
 }
 
 // ---------- Setup: free times, tastes, private questions ----------
+// Unfinished sign-up answers are kept on this device, so leaving the page doesn't lose them.
+const drafts = {
+  key: () => 'hearth.draft.' + current.circleId,
+  load() { try { return JSON.parse(localStorage.getItem(this.key()) || 'null'); } catch { return null; } },
+  save(v) { try { localStorage.setItem(this.key(), JSON.stringify(v)); } catch {} },
+  clear() { try { localStorage.removeItem(this.key()); } catch {} },
+};
+
 function setup() {
   const me = current.data.me;
   current.inSetup = true;
-  let step = 0;
-  const draft = { avail: [...me.avail], likes: [...me.likes], under21: me.under21, step_free: me.step_free, gluten_free: me.gluten_free, name: me.name };
+  const saved = drafts.load();
+  let step = saved && Number.isInteger(saved.step) ? Math.min(Math.max(saved.step, 0), 2) : 0;
+  const draft = saved && saved.draft ? saved.draft
+    : { avail: [...me.avail], likes: [...me.likes], under21: me.under21, step_free: me.step_free, gluten_free: me.gluten_free, name: me.name };
   const steps = [
     () => `<h2>When are you usually free?</h2><p class="muted">Pick the times that often work. Your reasons for the rest stay private.</p>
       <div class="chips">${SLOTS.map(([id, l]) => `<label class="chip"><input type="checkbox" name="av" value="${id}" ${draft.avail.includes(id) ? 'checked' : ''}>${esc(l)}</label>`).join('')}</div>`,
@@ -305,14 +315,16 @@ function setup() {
     if (step === 0) draft.avail = [...app.querySelectorAll('[name=av]:checked')].map(x => x.value);
     if (step === 1) draft.likes = [...app.querySelectorAll('[name=lk]:checked')].map(x => x.value);
     if (step === 2) { draft.under21 = document.getElementById('q21').checked; draft.step_free = document.getElementById('qstep').checked; draft.gluten_free = document.getElementById('qgf').checked; }
+    drafts.save({ step, draft });
   };
   const show = () => {
     app.innerHTML = `<section class="hero"><p class="small">${esc(current.data.circle.name)}</p><div class="steps">${steps.map((_, i) => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div></section>
     <div class="card">${steps[step]()}
     <div class="row between" style="margin-top:6px">${step ? '<button class="ghost" id="back">Back</button>' : (current.editing ? '<button class="ghost" id="cancel">Cancel</button>' : '<span></span>')}<button id="next">${step < steps.length - 1 ? 'Next' : 'Done'}</button></div></div>`;
     const back = document.getElementById('back'), cancel = document.getElementById('cancel');
-    if (back) back.onclick = () => { keep(); step--; show(); };
-    if (cancel) cancel.onclick = () => { current.editing = false; current.inSetup = false; render(); };
+    if (back) back.onclick = () => { keep(); step--; drafts.save({ step, draft }); show(); };
+    if (cancel) cancel.onclick = () => { drafts.clear(); current.editing = false; current.inSetup = false; render(); };
+    app.querySelector('.card').addEventListener('change', keep);
     const all = document.getElementById('lkAll');
     if (all) {
       const boxes = [...app.querySelectorAll('[name=lk]')];
@@ -328,10 +340,10 @@ function setup() {
     document.getElementById('next').onclick = async () => {
       keep();
       if (step === 0 && !draft.avail.length) return toast('Pick at least one time.');
-      if (step < steps.length - 1) { step++; return show(); }
+      if (step < steps.length - 1) { step++; drafts.save({ step, draft }); return show(); }
       try {
         await call('/me', { method: 'PUT', body: draft, token: current.token });
-        current.editing = false; current.inSetup = false; toast('All set. Your agent knows what works for you.'); await load();
+        drafts.clear(); current.editing = false; current.inSetup = false; toast('All set. Your agent knows what works for you.'); await load();
       } catch (err) { toast(err.message); }
     };
   };
