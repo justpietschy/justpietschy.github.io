@@ -372,23 +372,60 @@ function circleTab(d) {
   <button class="ghost" id="saveSettings">Save settings</button></div>`;
 }
 
+// The questions about a place, used both to add one and to fix one.
+function placeFields(p = {}, x = 'p') {
+  const sel = (v, x) => (v === x ? ' selected' : '');
+  return `<label class="field">Name<input type="text" id="${x}n" maxlength="60" placeholder="Bangkok Basil" value="${esc(p.name || '')}" required></label>
+    <label class="field">Kind of food<select id="${x}k">${FOOD_NAMES.map(f => `<option${sel(p.kind, f)}>${esc(f)}</option>`).join('')}</select></label>
+    <label class="field">Open for<select id="${x}h"><option value="both"${sel(p.hours, 'both')}>Evenings and brunch</option><option value="evenings"${sel(p.hours, 'evenings')}>Evenings</option><option value="brunch"${sel(p.hours, 'brunch')}>Brunch</option></select></label>
+    <div class="chips">
+      <label class="chip"><input type="checkbox" id="${x}bar"${p.is_bar ? ' checked' : ''}>Mostly a bar</label>
+      <label class="chip"><input type="checkbox" id="${x}step"${p.step_free === false ? '' : ' checked'}>Step-free entrance</label>
+      <label class="chip"><input type="checkbox" id="${x}gf"${p.gluten_free === false ? '' : ' checked'}>Gluten-free options</label>
+    </div>
+    <label class="field">Website (optional)<input type="url" id="${x}l" placeholder="https://" value="${esc(p.link || '')}"></label>`;
+}
+const placeAnswers = (x = 'p') => {
+  const $ = id => document.getElementById(x + id.slice(1));
+  return { name: $('pn').value, kind: $('pk').value, hours: $('ph').value, is_bar: $('pbar').checked, step_free: $('pstep').checked, gluten_free: $('pgf').checked, link: $('pl').value.trim() };
+};
+
 function spotsTab(d) {
   const color = k => (FOOD.find(f => f[0] === k) || [0, '#ccc'])[1];
   return `<div class="card"><h3>Your spots</h3>
-  <p class="small">Anyone can add a place. New suggestions get picked first.</p>
-  <div>${d.places.length ? d.places.map(p => `<div class="place-row"><span class="dot" style="background:${color(p.kind)}"></span><div><b>${esc(p.name)}</b><div class="small">${esc(p.kind)} · ${p.hours === 'both' ? 'evenings and brunch' : esc(p.hours)}${p.suggested_by ? ` · added by ${esc(p.suggested_by)}` : ''}</div></div>${p.visits ? `<span class="small">${p.visits}×</span>` : ''}</div>`).join('') : '<p class="muted">No places yet. Add the first one below.</p>'}</div></div>
+  <p class="small">Anyone can add a place. New suggestions get picked first. Tap a place to fix it.</p>
+  <div>${d.places.length ? d.places.map(p => `<button type="button" class="place-row" data-place="${esc(p.id)}" aria-label="Edit ${esc(p.name)}"><span class="dot" style="background:${color(p.kind)}"></span><div><b>${esc(p.name)}</b><div class="small">${esc(p.kind)} · ${p.hours === 'both' ? 'evenings and brunch' : esc(p.hours)}${p.suggested_by ? ` · added by ${esc(p.suggested_by)}` : ''}</div></div>${p.visits ? `<span class="small">${p.visits}×</span>` : ''}<span class="edit-hint" aria-hidden="true">Edit</span></button>`).join('') : '<p class="muted">No places yet. Add the first one below.</p>'}</div></div>
   <form class="card" id="pf"><h3>Add a place</h3>
-    <label class="field">Name<input type="text" id="pn" maxlength="60" placeholder="Bangkok Basil" required></label>
-    <label class="field">Kind of food<select id="pk">${FOOD_NAMES.map(f => `<option>${esc(f)}</option>`).join('')}</select></label>
-    <label class="field">Open for<select id="ph"><option value="both">Evenings and brunch</option><option value="evenings">Evenings</option><option value="brunch">Brunch</option></select></label>
-    <div class="chips">
-      <label class="chip"><input type="checkbox" id="pbar">Mostly a bar</label>
-      <label class="chip"><input type="checkbox" id="pstep" checked>Step-free entrance</label>
-      <label class="chip"><input type="checkbox" id="pgf" checked>Gluten-free options</label>
-    </div>
-    <label class="field">Website (optional)<input type="url" id="pl" placeholder="https://"></label>
+    ${placeFields()}
     <button>Add place</button>
   </form>`;
+}
+
+function openPlace(place) {
+  const inPlan = current.data.plan && current.data.plan.place && current.data.plan.place.id === place.id;
+  sheetEl.innerHTML = `<div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="eph">
+    <div class="row between"><h2 id="eph">Fix this place</h2><button class="link" id="eclose">Close</button></div>
+    <form id="epf" style="display:flex;flex-direction:column;gap:12px">
+      ${placeFields(place, 'e')}
+      <button>Save changes</button>
+    </form>
+    ${inPlan ? '<p class="small center">This is where the current hangout is, so it can be removed after the next plan.</p>' : '<button class="ghost danger" id="eremove">Remove this place</button>'}
+  </div>`;
+  sheetEl.hidden = false; document.body.classList.add('locked');
+  document.getElementById('eclose').onclick = closeSheet;
+  sheetEl.onclick = e => { if (e.target === sheetEl) closeSheet(); };
+  document.getElementById('epf').onsubmit = async e => {
+    e.preventDefault();
+    const body = placeAnswers('e');
+    closeSheet();
+    await act('/places/' + place.id, body, 'PUT', 'Saved.');
+  };
+  const rm = document.getElementById('eremove');
+  if (rm) rm.onclick = async () => {
+    if (!window.confirm(`Remove ${place.name} from your spots?`)) return;
+    closeSheet();
+    await act('/places/' + place.id, null, 'DELETE', 'Removed.');
+  };
 }
 
 function youTab(d) {
@@ -458,10 +495,11 @@ function wire() {
   const ef = $('ef');
   if (ef) ef.onsubmit = e => { e.preventDefault(); act('/me/email', { email: $('eme').value.trim(), email_on: $('emon').checked }, 'PUT', 'Email settings saved.'); };
   const pf = $('pf');
-  if (pf) pf.onsubmit = e => {
-    e.preventDefault();
-    act('/places', { name: $('pn').value, kind: $('pk').value, hours: $('ph').value, is_bar: $('pbar').checked, step_free: $('pstep').checked, gluten_free: $('pgf').checked, link: $('pl').value.trim() }, 'POST', 'Place added.');
-  };
+  if (pf) pf.onsubmit = e => { e.preventDefault(); act('/places', placeAnswers(), 'POST', 'Place added.'); };
+  app.querySelectorAll('[data-place]').forEach(b => b.onclick = () => {
+    const place = current.data.places.find(p => p.id === b.dataset.place);
+    if (place) openPlace(place);
+  });
 }
 
 // ---------- Sign-up: one question per screen, big tiles ----------
