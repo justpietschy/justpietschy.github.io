@@ -147,16 +147,19 @@ function render() {
   const p = d.plan;
   app.innerHTML = `
   <section class="hero"><h1>${esc(d.circle.name)}</h1>
-    <p class="muted">${d.members.length} ${d.members.length === 1 ? 'friend' : 'friends'}${d.hangouts ? ` · ${d.hangouts} ${d.hangouts === 1 ? 'hangout' : 'hangouts'} so far` : ''}</p></section>
+    <p class="muted">${d.members.length === 1 ? 'Just you so far' : `${d.members.length} people`}${d.hangouts ? ` · ${d.hangouts} ${d.hangouts === 1 ? 'hangout' : 'hangouts'} so far` : ''}</p></section>
   ${d.pendingForMe.map(x => `<div class="card calm"><p><b>${esc(x.name)}</b> wants to join. Your answer is private, and nobody learns who said no.</p>
     <div class="row"><button class="teal" data-vote="yes" data-id="${esc(x.id)}">Yes, add them</button><button class="ghost" data-vote="no" data-id="${esc(x.id)}">No</button></div></div>`).join('')}
   ${me.missed >= 3 ? `<div class="card calm"><p>You've missed the last few get-togethers. Do you still want to be in this circle? No pressure either way, and nobody else sees your answer.</p>
     <div class="row"><button class="teal" id="stay">Yes, keep me in</button><button class="ghost" id="leave2">Leave quietly</button></div></div>` : ''}
-  ${p ? planCard(p, d) : `<div class="card hot"><h2>No hangout planned yet</h2><p class="muted">${d.places.length ? "Once a few friends have joined and set their free times, tap below and Hearth picks the time and place." : 'First add a few places your circle likes, below.'}</p></div>`}
-  <button class="${p ? 'ghost' : 'teal'} wide" id="plan">${p ? 'Plan the next hangout' : 'Plan our first hangout'}</button>
-  <p class="small" style="margin-top:-8px">${p ? 'Use this after the hangout, or if plans change. It closes the current plan.' : `${d.members.filter(m => m.ready).length} of ${d.members.length} have set their free times.`}</p>
-  ${placesCard(d)}
+  ${p ? `${planCard(p, d)}
+  <button class="ghost wide" id="plan">Plan the next hangout</button>
+  <p class="small" style="margin-top:-8px">Use this after the hangout, or if plans change. It closes the current plan.</p>
   ${inviteCard(d)}
+  ${placesCard(d)}` : `${startCard(d)}
+  ${inviteCard(d)}
+  ${placesCard(d)}
+  <button class="teal wide" id="plan">Plan our first hangout</button>`}
   ${settingsCard(d)}
   <div class="card"><h3>You</h3>
     <p class="small">Free: ${me.avail.length ? esc(me.avail.map(s => SLOTS.find(x => x[0] === s)[1]).join(', ')) : 'no times set'}.</p>
@@ -224,10 +227,25 @@ function placesCard(d) {
   </form></details></div>`;
 }
 
+// For a new circle: the three steps to the first hangout, in order.
+function startCard(d) {
+  const ready = d.members.filter(m => m.ready).length, others = d.members.length - 1;
+  const steps = [
+    [others > 0, 'Invite your friends', others ? `${others} ${others === 1 ? 'friend has' : 'friends have'} joined` : "You're the only one here so far"],
+    [d.places.length > 0, 'Add a few places you like', d.places.length ? `${d.places.length} ${d.places.length === 1 ? 'place' : 'places'} added` : 'Anyone in the circle can add them'],
+    [false, 'Plan your first hangout', ready > 1 && d.places.length ? 'Ready when you are' : `${ready} of ${d.members.length} have set their free times`],
+  ];
+  return `<div class="card hot"><h2>Get your circle going</h2>
+  ${steps.map(([done, title, note], i) => `<div class="row" style="align-items:flex-start;gap:12px;flex-wrap:nowrap">
+    <span class="face ${done ? 'in' : ''}" style="width:auto"><i style="width:36px;height:36px;font-size:15px">${done ? '✓' : i + 1}</i></span>
+    <div><b>${title}</b><div class="small">${esc(note)}</div></div></div>`).join('')}</div>`;
+}
+
 function inviteCard(d) {
-  return `<div class="card"><h3>Invite friends</h3>
+  const lonely = d.members.length < 3;
+  return `<div class="card${lonely ? ' calm' : ''}"><h3>Invite friends</h3>
   <p class="small">${d.startInvite ? 'For the first 3 days, anyone with the link joins right away. There is no limit on how many people can join.' : 'Your circle has started, so everyone gets a private yes or no before someone new joins.'}</p>
-  <div id="inviteBox"></div><button class="ghost" id="invite">Get the invite link</button></div>`;
+  <div id="inviteBox"></div><button class="${lonely ? 'teal' : 'ghost'}" id="invite">Get the invite link</button></div>`;
 }
 
 function settingsCard(d) {
