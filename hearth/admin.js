@@ -211,6 +211,7 @@ function render() {
     ${tile('Joined from a link', num(inv.joins), inv.opens ? `${inv.openToJoin}% of opens` : 'No opens yet')}
     ${tile('Circles that grew', num(inv.circlesThatGrew), 'Added someone after starting')}
     ${tile('Started by word of mouth', num(inv.startedBySomeoneInACircle), `By someone already in a circle. ${num(inv.startedFresh)} by someone new.`)}
+    ${tile('Sample circles tried', num(k.demos30), `Last 30 days. ${num(k.demos7)} this week. Left out of every other number.`)}
   </div>
   ${inv.trackedSince ? `<p class="small">Invite opens are counted from ${shortDate(inv.trackedSince)}.</p>` : ''}
 

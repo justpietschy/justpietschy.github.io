@@ -183,6 +183,11 @@ h3 { font-family: var(--serif); font-weight: 600; font-size: 1.6rem; line-height
   padding: 4rem;
 }
 .feature p { margin-bottom: 1rem; max-width: 34rem; }
+.feature + .feature { margin-top: 2rem; }
+.feature h3 { font-size: clamp(2.2rem, 4vw, 3rem); font-weight: 500; line-height: 1.1; margin-bottom: 1.25rem; }
+.phone-preview { position: relative; max-width: 340px; width: 100%; margin: 0 auto; border-radius: 24px; overflow: hidden; box-shadow: 0 18px 40px rgba(20, 38, 63, 0.18); }
+.phone-preview img { display: block; width: 100%; height: auto; }
+.phone-preview::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 9%; background: linear-gradient(to bottom, rgba(220, 232, 242, 0), var(--mist)); }
 .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .compare figure { margin: 0; }
 .compare img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 14px; background: #C7D9E9; display: block; }

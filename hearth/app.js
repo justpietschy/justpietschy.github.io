@@ -36,7 +36,7 @@ const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`
 const store = {
   get() { try { return JSON.parse(localStorage.getItem('hearth.circles') || '{}'); } catch { return {}; } },
   set(v) { try { localStorage.setItem('hearth.circles', JSON.stringify(v)); } catch {} },
-  save(circleId, token, name) { const s = this.get(); s[circleId] = { token, name: name || s[circleId]?.name || 'Your circle' }; this.set(s); },
+  save(circleId, token, name, demo) { const s = this.get(); s[circleId] = { token, name: name || s[circleId]?.name || 'Your circle', ...((demo || s[circleId]?.demo) ? { demo: true } : {}) }; this.set(s); },
   token(circleId) { return this.get()[circleId]?.token; },
   drop(circleId) { const s = this.get(); delete s[circleId]; this.set(s); },
 };
@@ -147,6 +147,7 @@ function route() {
   const h = location.hash.replace(/^#\/?/, '');
   const parts = h.split('/');
   if (parts[0] === 'new') { current = null; chrome(); return newCircle(); }
+  if (parts[0] === 'demo') { current = null; chrome(); return tryDemo(); }
   if (parts[0] === 'join' && parts[1]) { current = null; chrome(); return join(parts[1]); }
   if (parts[0] === 'c' && parts[1]) {
     if (parts[2] === 'k' && parts[3]) { store.save(parts[1], parts[3]); history.replaceState(null, '', '#/c/' + parts[1]); }
@@ -167,6 +168,7 @@ async function home() {
     <p class="muted">Start a circle, send the link to your friends, and Hearth plans the next hangout so nobody is stuck organizing.</p></section>
     ${campfire([{ name: 'You' }, { name: 'Sam' }, { name: 'Priya' }, { name: 'Jo' }, { name: 'Marcus' }], { small: true })}
     <a class="btn wide" href="#/new">Start a circle</a>
+    <a class="btn ghost wide" href="#/demo">Try a sample circle first</a>
     <p class="small center">Got an invite? Open the link your friend sent you.</p>`;
     return;
   }
@@ -186,6 +188,7 @@ async function home() {
         <div class="minis">${people.slice(0, 8).map(x => `<i class="${x.state || ''}">${initials(x.name)}</i>`).join('')}${people.length > 8 ? `<span class="small">+${people.length - 8}</span>` : ''}</div>
         ${out ? `<p class="small flamey">${out.mine ? "You're" : esc(out.name) + ' is'} heading to ${esc(out.place)} ${esc(out.when)}</p>` : ''}`;
     } catch (err) {
+      if (c.demo) { store.drop(id); el.remove(); return; } // sample circles clean themselves up
       el.outerHTML = `<div class="ccard"><b>${esc(c.name)}</b><p class="small">${esc(err.message)}</p><button class="link" data-forget="${esc(id)}">Remove from this device</button></div>`;
     }
   }));
@@ -237,6 +240,21 @@ async function join(code) {
   };
 }
 
+// A ready-made circle with made-up friends, so anyone can see how Hearth works.
+async function tryDemo() {
+  const have = Object.entries(store.get()).find(([, c]) => c.demo);
+  if (have) {
+    try { await call('/me/circle', { token: have[1].token }); location.replace('#/c/' + have[0]); return; }
+    catch { store.drop(have[0]); }
+  }
+  app.innerHTML = '<p class="muted">Setting the table…</p>';
+  try {
+    const r = await call('/demo', { method: 'POST', body: { today: todayIso(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone } });
+    store.save(r.circleId, r.token, r.name, true);
+    location.replace('#/c/' + r.circleId);
+  } catch (err) { app.innerHTML = `<div class="card"><h2>That didn't work</h2><p>${esc(err.message)}</p><a class="btn" href="#/demo">Try again</a></div>`; }
+}
+
 // ---------- A circle ----------
 async function circlePage(circleId, tab) {
   const token = store.token(circleId);
@@ -282,7 +300,8 @@ function render() {
   }
   if (!me.setup_done || current.editing) { if (current.inSetup) return; return setup(); }
   chrome({ tabs: true, showFab: true });
-  const head = `<section class="hero tight"><p class="small"><a href="#/">Your circles</a></p><h1>${esc(d.circle.name)}</h1></section>`;
+  const head = `<section class="hero tight"><p class="small"><a href="#/">Your circles</a></p><h1>${esc(d.circle.name)}</h1></section>`
+    + (d.circle.demo ? `<div class="card calm demo-note"><p><b>This is a sample circle.</b> The friends are made up and nothing you do is sent to anyone. Tap around: say you're in, book the table, or tap Going out.</p><a class="btn" href="#/new">Start a real circle</a></div>` : '');
   const view = { hangout: hangoutTab, circle: circleTab, spots: spotsTab, you: youTab }[current.tab] || hangoutTab;
   app.innerHTML = head + view(d);
   wire();
