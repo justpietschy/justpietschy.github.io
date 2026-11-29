@@ -65,6 +65,35 @@ async function call(path, { method = 'GET', body, token } = {}) {
   return data;
 }
 
+// ---------- Behind the scenes: error reports and the "are you a person?" check ----------
+// If something breaks on someone's phone, tell Emma's dashboard (never the personal link).
+let reported = 0;
+function report(message) {
+  if (reported++ >= 5) return;
+  const where = location.hash.replace(/\/k\/.*/, '/k/…').replace(/#\/c\/[^/]+/, '#/c/…').replace(/#\/join\/.*/, '#/join/…');
+  try { fetch(API + '/client-error', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: String(message).slice(0, 300), where }), keepalive: true }); } catch {}
+}
+window.addEventListener('error', e => report((e.message || 'Error') + (e.lineno ? ` (line ${e.lineno})` : '')));
+window.addEventListener('unhandledrejection', e => report('Unhandled: ' + (e.reason && e.reason.message || e.reason)));
+
+let configP;
+const config = () => (configP ||= call('/config').catch(() => ({})));
+// Shows Cloudflare's free check in a form, when it's turned on. Returns a function that gives the answer.
+async function personCheck(boxId) {
+  const { turnstile } = await config();
+  const box = document.getElementById(boxId);
+  if (!turnstile || !box) return () => null;
+  if (!window.turnstile) await new Promise((ok, no) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    sc.onload = ok; sc.onerror = no; document.head.appendChild(sc);
+  }).catch(() => {});
+  if (!window.turnstile) return () => null;
+  const wid = window.turnstile.render(box, { sitekey: turnstile, theme: 'light' });
+  return () => { const t = window.turnstile.getResponse(wid); window.turnstile.reset(wid); return t; };
+}
+const privacyLink = '<p class="small"><a href="/hearth/privacy.html">How Hearth handles your info</a></p>';
+
 // ---------- The campfire: everyone in the circle around one fire ----------
 function campfire(people, { small = false } = {}) {
   const shown = people.slice(0, 12), extra = people.length - shown.length;
@@ -169,14 +198,18 @@ function newCircle() {
     <label class="field">Circle name<input type="text" id="cn" maxlength="60" placeholder="College friends" required></label>
     <label class="field">Your name<input type="text" id="yn" maxlength="40" placeholder="Emma" autocomplete="given-name" required></label>
     <label class="field">Email, for hangout updates (optional)<input type="email" id="em" maxlength="254" autocomplete="email" placeholder="you@example.com"></label>
+    <div id="pc"></div>
     <button>Start it</button>
+    ${privacyLink}
   </form>`;
+  const check = personCheck('pc');
   document.getElementById('f').onsubmit = async e => {
     e.preventDefault();
     const circleName = document.getElementById('cn').value, yourName = document.getElementById('yn').value;
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const r = await call('/circles', { method: 'POST', body: { circleName, yourName, email: document.getElementById('em').value.trim(), tz } });
+      const hadCircles = Object.keys(store.get()).length > 0;
+      const r = await call('/circles', { method: 'POST', body: { circleName, yourName, email: document.getElementById('em').value.trim(), tz, hadCircles, turnstile: (await check)() } });
       store.save(r.circleId, r.token, circleName);
       location.hash = '#/c/' + r.circleId;
     } catch (err) { toast(err.message); }
@@ -192,11 +225,12 @@ async function join(code) {
   <p class="muted">${info.needsApproval ? 'Everyone in the circle gets a private yes or no first. You will be in once they all say yes.' : "Hearth plans your circle's hangouts so nobody has to organize. Setting up takes about a minute."}</p></section>
   <form class="card" id="f"><label class="field">Your name<input type="text" id="yn" maxlength="40" autocomplete="given-name" required></label>
   <label class="field">Email, for hangout updates (optional)<input type="email" id="em" maxlength="254" autocomplete="email" placeholder="you@example.com"></label>
-  <p class="small">We'll email you when a hangout is planned or booked. Turn it off any time.</p><button>Join</button></form>`;
+  <p class="small">We'll email you when a hangout is planned or booked. Turn it off any time.</p><div id="pc"></div><button>Join</button>${privacyLink}</form>`;
+  const check = personCheck('pc');
   document.getElementById('f').onsubmit = async e => {
     e.preventDefault();
     try {
-      const r = await call('/invites/' + encodeURIComponent(code), { method: 'POST', body: { yourName: document.getElementById('yn').value, email: document.getElementById('em').value.trim() } });
+      const r = await call('/invites/' + encodeURIComponent(code), { method: 'POST', body: { yourName: document.getElementById('yn').value, email: document.getElementById('em').value.trim(), turnstile: (await check)() } });
       store.save(r.circleId, r.token, info.circleName);
       location.hash = '#/c/' + r.circleId;
     } catch (err) { toast(err.message); }
@@ -371,7 +405,11 @@ function youTab(d) {
     <p class="small">This is your personal link. Keep it private, since anyone with it can act as you.</p>
     <div class="code">${esc(location.origin + location.pathname + '#/c/' + current.circleId + '/k/' + current.token)}</div>
     <button class="ghost" id="copyKey">Copy my personal link</button></div>
-  <div class="card"><h3>Leave this circle</h3><p class="small">Leaving is quiet. The others just see you're no longer in the circle.</p><button class="ghost" id="leave">Leave this circle</button></div>`;
+  <div class="card"><h3>Leave this circle</h3><p class="small">Leaving is quiet. The others just see you're no longer in the circle.</p><button class="ghost" id="leave">Leave this circle</button></div>
+  <div class="card"><h3>Delete everything about me</h3>
+    <p class="small">Removes your name, email, answers and private needs from every circle on this device, for good. Hangout notes that mention you will say "Someone" instead.</p>
+    <button class="ghost danger" id="wipe">Delete everything about me</button>
+    ${privacyLink}</div>`;
 }
 
 function wire() {
@@ -407,6 +445,15 @@ function wire() {
     catch (err) { toast(err.message); }
   };
   on('leave', leave); on('leave2', leave);
+  on('wipe', async () => {
+    const n = Object.keys(store.get()).length;
+    if (!window.confirm(`Delete everything about you from ${n === 1 ? 'this circle' : `all ${n} circles on this device`}? This can't be undone.`)) return;
+    try {
+      await call('/me/delete', { method: 'POST', body: { tokens: Object.values(store.get()).map(c => c.token) } });
+      try { Object.keys(localStorage).filter(k => k.startsWith('hearth.')).forEach(k => localStorage.removeItem(k)); } catch {}
+      location.hash = '#/'; toast('Everything about you is deleted.');
+    } catch (err) { toast(err.message); }
+  });
   on('saveSettings', () => act('/circle', { standing: $('st').value, style: $('sy').value, fav_place: $('fv').value || null }, 'PUT', 'Settings saved.'));
   const ef = $('ef');
   if (ef) ef.onsubmit = e => { e.preventDefault(); act('/me/email', { email: $('eme').value.trim(), email_on: $('emon').checked }, 'PUT', 'Email settings saved.'); };
